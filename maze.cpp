@@ -1,12 +1,14 @@
 #include "maze.h"
 
-Maze::Maze(int rows, int cols) : rows(rows), cols(cols), cellSize(40), stepCount(0), rng(std::random_device{}()) {
+Maze::Maze(int rows, int cols) : rows(rows), cols(cols), stepCount(0), collectedStars(0), rng(std::random_device{}()) {
+    cellSize = std::min(40, 500 / std::max(rows, cols));
     playerRow = 0;
     playerCol = 0;
     endRow = rows - 1;
     endCol = cols - 1;
     InitGrid();
     Generate();
+    GenerateStars();
 }
 
 void Maze::InitGrid() {
@@ -25,6 +27,34 @@ void Maze::InitGrid() {
 
 void Maze::Generate() {
     GenerateDFS();
+}
+
+void Maze::GenerateStars() {
+    starPositions.clear();
+    starCollected.clear();
+    std::vector<std::pair<int, int>> candidates;
+
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            if ((r == 0 && c == 0) || (r == endRow && c == endCol)) continue;
+            candidates.push_back({r, c});
+        }
+    }
+
+    std::shuffle(candidates.begin(), candidates.end(), rng);
+    for (int i = 0; i < 3 && i < (int)candidates.size(); i++) {
+        starPositions.push_back(candidates[i]);
+        starCollected.push_back(false);
+    }
+}
+
+void Maze::CheckStarCollection() {
+    for (int i = 0; i < (int)starPositions.size(); i++) {
+        if (!starCollected[i] && playerRow == starPositions[i].first && playerCol == starPositions[i].second) {
+            starCollected[i] = true;
+            collectedStars++;
+        }
+    }
 }
 
 void Maze::GenerateDFS() {
@@ -118,14 +148,24 @@ void Maze::MovePlayer(Direction dir) {
     else if (dir == RIGHT) playerCol++;
 
     stepCount++;
+    CheckStarCollection();
 }
 
-void Maze::Reset() {
+void Maze::Reset(int newRows, int newCols) {
+    if (newRows > 0 && newCols > 0) {
+        rows = newRows;
+        cols = newCols;
+        endRow = rows - 1;
+        endCol = cols - 1;
+        cellSize = std::min(40, 500 / std::max(rows, cols));
+    }
     InitGrid();
     Generate();
+    GenerateStars();
     playerRow = 0;
     playerCol = 0;
     stepCount = 0;
+    collectedStars = 0;
 }
 
 bool Maze::CheckWin() const {
@@ -158,13 +198,50 @@ void Maze::Draw() const {
     // 绘制起点（绿色）
     DrawCircle(offsetX + cellSize/2, offsetY + cellSize/2, cellSize/3, {76, 175, 80, 255});
 
-    // 绘制终点（红色）
-    DrawCircle(offsetX + endCol * cellSize + cellSize/2,
-               offsetY + endRow * cellSize + cellSize/2,
-               cellSize/3, {244, 67, 54, 255});
+    // 绘制终点（红色五角星）
+    int cx = offsetX + endCol * cellSize + cellSize/2;
+    int cy = offsetY + endRow * cellSize + cellSize/2;
+    int r = cellSize/3;
+    DrawCircle(cx, cy, r, {244, 67, 54, 180}); // 红色半透明背景
+    int ptx[5], pty[5];
+    const float PI_VAL = 3.14159f;
+    for (int i = 0; i < 5; i++) {
+        float angle = -PI_VAL/2.f + i * 2.f * PI_VAL / 5.f;
+        ptx[i] = cx + (int)(cosf(angle) * r);
+        pty[i] = cy + (int)(sinf(angle) * r);
+    }
+    Color starColor = {244, 67, 54, 255};
+    // 五角星五条边，每条画两次加粗
+    DrawLine(ptx[0], pty[0], ptx[2], pty[2], starColor); DrawLine(ptx[0]+1, pty[0], ptx[2]+1, pty[2], starColor);
+    DrawLine(ptx[2], pty[2], ptx[4], pty[4], starColor); DrawLine(ptx[2]+1, pty[2], ptx[4]+1, pty[4], starColor);
+    DrawLine(ptx[4], pty[4], ptx[1], pty[1], starColor); DrawLine(ptx[4]+1, pty[4], ptx[1]+1, pty[1], starColor);
+    DrawLine(ptx[1], pty[1], ptx[3], pty[3], starColor); DrawLine(ptx[1]+1, pty[1], ptx[3]+1, pty[3], starColor);
+    DrawLine(ptx[3], pty[3], ptx[0], pty[0], starColor); DrawLine(ptx[3]+1, pty[3], ptx[0]+1, pty[0], starColor);
 
     // 绘制玩家（蓝色）
     DrawCircle(offsetX + playerCol * cellSize + cellSize/2,
                offsetY + playerRow * cellSize + cellSize/2,
                cellSize/3 - 2, {33, 150, 243, 255});
+
+    // 绘制黄色星星
+    for (int i = 0; i < (int)starPositions.size(); i++) {
+        if (!starCollected[i]) {
+            int sx = offsetX + starPositions[i].second * cellSize + cellSize/2;
+            int sy = offsetY + starPositions[i].first * cellSize + cellSize/2;
+            int sr = cellSize/4;
+            int ptx[5], pty[5];
+            const float PI_VAL = 3.14159f;
+            for (int j = 0; j < 5; j++) {
+                float angle = -PI_VAL/2.f + j * 2.f * PI_VAL / 5.f;
+                ptx[j] = sx + (int)(cosf(angle) * sr);
+                pty[j] = sy + (int)(sinf(angle) * sr);
+            }
+            Color yellowStar = {255, 215, 0, 255};
+            DrawLine(ptx[0], pty[0], ptx[2], pty[2], yellowStar);
+            DrawLine(ptx[2], pty[2], ptx[4], pty[4], yellowStar);
+            DrawLine(ptx[4], pty[4], ptx[1], pty[1], yellowStar);
+            DrawLine(ptx[1], pty[1], ptx[3], pty[3], yellowStar);
+            DrawLine(ptx[3], pty[3], ptx[0], pty[0], yellowStar);
+        }
+    }
 }
